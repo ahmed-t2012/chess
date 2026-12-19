@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>شطرنج أونلاين - لاعبين</title>
+    <!-- مكتبات الشطرنج والاتصال المباشر -->
+    <script src="https://cloudflare.com"></script>
+    <script src="https://unpkg.com"></script>
+    <style>
+        :root {
+            --bg-color: #1e1e2e;
+            --panel-color: #2a2a3c;
+            --accent-color: #4caf50;
+            --light-sq: #eeeed2;
+            --dark-sq: #769656;
+            --highlight-sq: #f6f669;
+            --text-color: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            margin-top: 0;
+            color: #a6e3a1;
+        }
+
+        .setup-box {
+            background: var(--panel-color);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 450px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 8px 0;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #181825;
+            color: white;
+            font-size: 16px;
+            text-align: center;
+        }
+
+        button {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            margin: 5px;
+            border-radius: 6px;
+            font-size: 15px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            opacity: 0.9;
+            transform: translateY(-1px);
+        }
+
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-undo {
+            background-color: #e67e22;
+        }
+
+        .btn-copy {
+            background-color: #3498db;
+        }
+
+        .game-area {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 500px;
+        }
+
+        .players-bar {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            background: var(--panel-color);
+            padding: 12px 20px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .status-bar {
+            background: #313244;
+            padding: 8px 16px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: 16px;
+            color: #f9e2af;
+            text-align: center;
+            width: 100%;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            width: 100%;
+            max-width: 440px;
+            aspect-ratio: 1 / 1;
+            border: 4px solid #313244;
+            border-radius: 6px;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .square {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: clamp(28px, 7vw, 44px);
+            cursor: pointer;
+            position: relative;
+        }
+        .light { background-color: var(--light-sq); color: black; }
+        .dark { background-color: var(--dark-sq); color: black; }
+        .selected { background-color: var(--highlight-sq) !important; }
+        
+        .possible-move::after {
+            content: '';
+            width: 28%;
+            height: 28%;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 50%;
+            position: absolute;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .room-info {
+            background: #181825;
+            padding: 10px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 14px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>♟️ شطرنج أونلاين</h1>
+
+    <!-- شاشة الإعداد والاتصال -->
+    <div class="setup-box" id="setupBox">
+        <input type="text" id="playerNameInput" placeholder="اكتب اسمك هنا..." maxlength="15">
+        
+        <div style="margin-top: 15px;">
+            <button onclick="createGame()">إنشاء غرفة جديدة (أبيض)</button>
+        </div>
+
+        <div id="roomDisplay" class="room-info" style="display: none;">
+            <div>شارك هذا الكود مع صديقك:</div>
+            <strong id="myRoomId" style="color: #a6e3a1; font-size: 18px;">جاري التوليد...</strong><br>
+            <button class="btn-copy" onclick="copyRoomId()">نسخ الكود</button>
+            <div style="margin-top: 8px; color: #aaa;">في انتظار انضمام الخصم...</div>
+        </div>
+
+        <hr style="border-color: #444; margin: 20px 0;">
+
+        <input type="text" id="joinRoomInput" placeholder="أو الصق كود غرفة صديقك هنا">
+        <button onclick="joinGame()">انضمام للغرفة (أسود)</button>
+    </div>
+
+    <!-- ساحة اللعب -->
+    <div class="game-area" id="gameArea">
+        <div class="players-bar">
+            <span id="opponentNameDisplay">الخصم: ...</span>
+            <span id="myNameDisplay">أنت: ...</span>
+        </div>
+
+        <div class="status-bar" id="statusText">دور الأبيض</div>
+
+        <div class="board" id="board"></div>
+
+        <div class="controls">
+            <button class="btn-undo" id="undoBtn" onclick="requestUndo()">↩️ ترجيع حركة</button>
+        </div>
+    </div>
+
+    <script>
+        const game = new Chess();
+        let peer = null;
+        let conn = null;
+        let myColor = 'w';
+        let myName = 'لاعب 1';
+        let opponentName = 'لاعب 2';
+        let selectedSquare = null;
+
+        const pieceSymbols = {
+            'wP': '♙', 'wR': '♖', 'wN': '♘', 'wB': '♗', 'wQ': '♕', 'wK': '♔',
+            'bP': '♟', 'bR': '♜', 'bN': '♞', 'bB': '♝', 'bQ': '♛', 'bK': '♚'
+        };
+
+        function createGame() {
+            const nameVal = document.getElementById('playerNameInput').value.trim();
+            if (!nameVal) return alert('من فضلك اكتب اسمك أولاً!');
+            myName = nameVal;
+            myColor = 'w';
+
+            document.getElementById('roomDisplay').style.display = 'block';
+            peer = new Peer();
+
+            peer.on('open', (id) => {
+                document.getElementById('myRoomId').innerText = id;
+            });
+
+            peer.on('connection', (connection) => {
+                conn = connection;
+                setupConnection();
+            });
+        }
+
+        function joinGame() {
+            const nameVal = document.getElementById('playerNameInput').value.trim();
+            const roomId = document.getElementById('joinRoomInput').value.trim();
+            if (!nameVal) return alert('من فضلك اكتب اسمك أولاً!');
+            if (!roomId) return alert('من فضلك أدخل كود الغرفة!');
+
+            myName = nameVal;
+            myColor = 'b';
+            peer = new Peer();
+
+            peer.on('open', () => {
+                conn = peer.connect(roomId);
+                setupConnection();
+            });
+        }
+
+        function setupConnection() {
+            conn.on('open', () => {
+                conn.send({ type: 'info', name: myName });
+                startGameUI();
+            });
+
+            conn.on('data', (data) => {
+                if (data.type === 'info') {
+                    opponentName = data.name;
+                    updateNamesUI();
+                } else if (data.type === 'move') {
+                    game.move(data.move);
+                    renderBoard();
+                } else if (data.type === 'undo') {
+                    game.undo();
+                    renderBoard();
+                }
+            });
+            conn.on('close', () => {
+                alert('انقطع الاتصال بالخصم!');
+                location.reload();
+            });
+        }
+
+        function startGameUI() {
+            document.getElementById('setupBox').style.display = 'none';
+            document.getElementById('gameArea').style.display = 'flex';
+            updateNamesUI();
+            renderBoard();
+        }
+
+        function updateNamesUI() {
+            const myColorText = myColor === 'w' ? '(أبيض)' : '(أسود)';
+            const oppColorText = myColor === 'w' ? '(أسود)' : '(أبيض)';
+            document.getElementById('myNameDisplay').innerText = `${myName} ${myColorText}`;
+            document.getElementById('opponentNameDisplay').innerText = `${opponentName} ${oppColorText}`;
+        }
+
+        function copyRoomId() {
+            const id = document.getElementById('myRoomId').innerText;
+            navigator.clipboard.writeText(id);
+            alert('تم نسخ الكود! أرسله لصديقك.');
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            const boardState = game.board();
+
+            const rows = myColor === 'w' ? [0,1,2,3,4,5,6,7] :;
+            const cols = myColor === 'w' ? [0,1,2,3,4,5,6,7] :;
+
+            const possibleMoves = selectedSquare ? game.moves({ square: selectedSquare, verbose: true }).map(m => m.to) : [];
+
+            for (let r of rows) {
+                for (let c of cols) {
+                    const squareName = String.fromCharCode(97 + c) + (8 - r);
+                    const sqEl = document.createElement('div');
+                    const isLight = (r + c) % 2 === 0;
+
+                    sqEl.className = `square ${isLight ? 'light' : 'dark'}`;
+                    if (selectedSquare === squareName) sqEl.classList.add('selected');
+                    if (possibleMoves.includes(squareName)) sqEl.classList.add('possible-move');
+
+                    const piece = boardState[r][c];
+                    if (piece) {
+                        sqEl.innerText = pieceSymbols[piece.color + piece.type.toUpperCase()];
+                    }
+
+                    sqEl.onclick = () => onSquareClick(squareName);
+                    boardEl.appendChild(sqEl);
+                }
+            }
+            updateStatus();
+        }
+
+        function onSquareClick(square) {
+            if (game.turn() !== myColor || game.game_over()) return;
+
+            if (selectedSquare) {
+                const move = game.move({
+                    from: selectedSquare,
+                    to: square,
+                    promotion: 'q'
+                });
+
+                if (move) {
+                    selectedSquare = null;
+                    renderBoard();
+                    if (conn && conn.open) {
+                        conn.send({ type: 'move', move: move });
+                    }
+                    return;
+                }
+            }
+
+            const piece = game.get(square);
+            if (piece && piece.color === myColor) {
+                selectedSquare = square;
+            } else {
+                selectedSquare = null;
+            }
+            renderBoard();
+        }
+
+        function requestUndo() {
+            if (game.history().length === 0) return;
+            game.undo();
+            selectedSquare = null;
+            renderBoard();
+            if (conn && conn.open) {
+                conn.send({ type: 'undo' });
+            }
+        }
+
+        function updateStatus() {
+            const statusEl = document.getElementById('statusText');
+            let status = '';
+
+            const turnName = game.turn() === myColor ? `دورك (${myName})` : `دور الخصم (${opponentName})`;
+
+            if (game.in_checkmate()) {
+                status = `انتهت اللعبة! كش ملك - الفائز: ${game.turn() === myColor ? opponentName : myName}`;
+            } else if (game.in_draw()) {
+                status = 'انتهت اللعبة بالتعادل!';
+            } else {
+                status = turnName;
+                if (game.in_check()) status += ' - كش ملك! ⚠️';
+            }
+
+            statusEl.innerText = status;
+            document.getElementById('undoBtn').disabled = game.history().length === 0;
+        }
+    </script>
+</body>
+</html>
