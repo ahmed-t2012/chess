@@ -3,67 +3,122 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>شطرنج أونلاين</title>
+    <title>شطرنج أونلاين - المتكاملة</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <script src="peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
         body {
             background-color: #1e1e2e; color: #ffffff;
-            margin: 0; padding: 20px;
+            margin: 0; padding: 15px;
             display: flex; flex-direction: column; align-items: center;
             min-height: 100vh;
         }
-        h1 { margin-top: 0; color: #a6e3a1; }
+        h1 { margin: 5px 0 15px 0; color: #a6e3a1; font-size: 24px; }
         .setup-box {
             background: #2a2a3c; padding: 20px; border-radius: 12px;
-            width: 100%; max-width: 450px; margin-bottom: 20px; text-align: center;
+            width: 100%; max-width: 440px; margin-bottom: 20px; text-align: center;
+            box-shadow: 0 6px 15px rgba(0,0,0,0.3);
         }
-        input {
+        input, select {
             width: 100%; padding: 10px; margin: 8px 0;
             border-radius: 6px; border: 1px solid #444;
-            background: #181825; color: white; font-size: 16px; text-align: center;
+            background: #181825; color: white; font-size: 15px; text-align: center;
         }
         button {
             background-color: #4caf50; color: white; border: none;
-            padding: 10px 18px; margin: 5px; border-radius: 6px;
-            font-size: 15px; cursor: pointer; font-weight: bold;
+            padding: 10px 16px; margin: 5px; border-radius: 6px;
+            font-size: 14px; cursor: pointer; font-weight: bold;
+            transition: 0.2s;
         }
+        button:hover { opacity: 0.9; }
         button:disabled { background-color: #555; cursor: not-allowed; }
         .btn-undo { background-color: #e67e22; }
         .btn-copy { background-color: #3498db; }
+        .btn-send { background-color: #89b4fa; color: #11111b; margin: 0; padding: 0 15px; }
+
         .game-area {
             display: none; flex-direction: column; align-items: center;
-            width: 100%; max-width: 500px;
+            width: 100%; max-width: 460px;
         }
-        .players-bar {
-            display: flex; justify-content: space-between; width: 100%;
-            background: #2a2a3c; padding: 12px 20px; border-radius: 8px;
-            margin-bottom: 10px; font-weight: bold;
+        .player-card {
+            display: flex; justify-content: space-between; align-items: center;
+            width: 100%; background: #2a2a3c; padding: 8px 15px;
+            border-radius: 8px; margin: 5px 0; font-weight: bold;
+            border: 2px solid transparent;
+        }
+        .player-card.active-turn {
+            border-color: #a6e3a1; background: #313244;
+        }
+        .timer {
+            background: #181825; padding: 4px 12px; border-radius: 6px;
+            font-family: monospace; font-size: 18px; color: #f9e2af;
+            direction: ltr;
         }
         .status-bar {
-            background: #313244; padding: 8px 16px; border-radius: 6px;
-            margin-bottom: 15px; font-size: 16px; color: #f9e2af;
-            text-align: center; width: 100%;
+            background: #313244; padding: 6px 12px; border-radius: 6px;
+            margin: 5px 0; font-size: 15px; color: #fab387;
+            text-align: center; width: 100%; font-weight: bold;
+        }
+
+        /* إصلاح أبعاد الرقعة لتكون مربعة تماماً بدون قص */
+        .board-wrapper {
+            width: 100%;
+            max-width: 420px;
+            margin: 8px auto;
+            border: 5px solid #313244;
+            border-radius: 6px;
+            background: #313244;
         }
         .board {
-            display: grid; grid-template-columns: repeat(8, 1fr);
-            width: 100%; max-width: 440px; aspect-ratio: 1 / 1;
-            border: 4px solid #313244; border-radius: 6px;
-            overflow: hidden; user-select: none;
+            display: grid;
+            grid-template-columns: repeat(8, 12.5%);
+            grid-template-rows: repeat(8, 12.5%);
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            direction: ltr; /* مهم جداً لترتيب الأعمدة a-h بدقة */
+            user-select: none;
         }
         .square {
-            display: flex; justify-content: center; align-items: center;
-            font-size: clamp(28px, 7vw, 44px); cursor: pointer; position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: clamp(24px, 6.5vw, 38px);
+            cursor: pointer;
+            position: relative;
+            line-height: 1;
         }
-        .light { background-color: #eeeed2; color: black; }
-        .dark { background-color: #769656; color: black; }
+        .light { background-color: #eeeed2; color: #000; }
+        .dark { background-color: #769656; color: #000; }
         .selected { background-color: #f6f669 !important; }
+        .last-move { background-color: rgba(246, 246, 105, 0.5) !important; }
         .possible-move::after {
             content: ''; width: 28%; height: 28%;
             background: rgba(0, 0, 0, 0.25); border-radius: 50%; position: absolute;
         }
-        .controls { margin-top: 15px; }
+
+        .controls {
+            margin: 8px 0; display: flex; gap: 10px; justify-content: center; width: 100%;
+        }
+
+        /* صندوق الدردشة */
+        .chat-box {
+            width: 100%; background: #2a2a3c; border-radius: 8px;
+            padding: 10px; margin-top: 8px; display: flex; flex-direction: column;
+        }
+        .chat-messages {
+            height: 110px; overflow-y: auto; background: #181825;
+            border-radius: 6px; padding: 8px; margin-bottom: 8px;
+            font-size: 13px; text-align: right; display: flex; flex-direction: column; gap: 4px;
+        }
+        .chat-msg { padding: 4px 8px; border-radius: 4px; max-width: 85%; word-wrap: break-word; }
+        .chat-msg.me { background: #313244; align-self: flex-start; color: #a6e3a1; }
+        .chat-msg.opp { background: #45475a; align-self: flex-end; color: #f9e2af; }
+        .chat-input-row { display: flex; gap: 6px; }
+        .chat-input-row input { margin: 0; text-align: right; font-size: 14px; padding: 8px; }
+
         .room-info {
             background: #181825; padding: 10px; border-radius: 6px;
             margin-top: 10px; font-size: 14px; word-break: break-all;
@@ -72,9 +127,16 @@
 </head>
 <body>
     <h1>♟️ شطرنج أونلاين</h1>
+
     <div class="setup-box" id="setupBox">
         <input type="text" id="playerNameInput" placeholder="اكتب اسمك هنا..." maxlength="15">
-        <div style="margin-top: 15px;">
+        <select id="timeSelect">
+            <option value="300">وقت المباراة: 5 دقائق لكل لاعب</option>
+            <option value="600" selected>وقت المباراة: 10 دقائق لكل لاعب</option>
+            <option value="900">وقت المباراة: 15 دقيقة لكل لاعب</option>
+            <option value="0">بدون مؤقت زمني</option>
+        </select>
+        <div style="margin-top: 10px;">
             <button onclick="createGame()">إنشاء غرفة جديدة (أبيض)</button>
         </div>
         <div id="roomDisplay" class="room-info" style="display: none;">
@@ -83,20 +145,42 @@
             <button class="btn-copy" onclick="copyRoomId()">نسخ الكود</button>
             <div style="margin-top: 8px; color: #aaa;">في انتظار انضمام الخصم...</div>
         </div>
-        <hr style="border-color: #444; margin: 20px 0;">
+        <hr style="border-color: #444; margin: 18px 0;">
         <input type="text" id="joinRoomInput" placeholder="أو الصق كود غرفة صديقك هنا">
         <button onclick="joinGame()">انضمام للغرفة (أسود)</button>
     </div>
 
     <div class="game-area" id="gameArea">
-        <div class="players-bar">
+        <!-- بطاقة الخصم -->
+        <div class="player-card" id="oppCard">
             <span id="opponentNameDisplay">الخصم: ...</span>
-            <span id="myNameDisplay">أنت: ...</span>
+            <span class="timer" id="oppTimer">10:00</span>
         </div>
+
         <div class="status-bar" id="statusText">دور الأبيض</div>
-        <div class="board" id="board"></div>
+
+        <!-- الرقعة المربعة -->
+        <div class="board-wrapper">
+            <div class="board" id="board"></div>
+        </div>
+
+        <!-- بطاقة اللاعب -->
+        <div class="player-card" id="myCard">
+            <span id="myNameDisplay">أنت: ...</span>
+            <span class="timer" id="myTimer">10:00</span>
+        </div>
+
         <div class="controls">
             <button class="btn-undo" id="undoBtn" onclick="requestUndo()">↩️ ترجيع حركة</button>
+        </div>
+
+        <!-- صندوق الدردشة -->
+        <div class="chat-box">
+            <div class="chat-messages" id="chatMessages"></div>
+            <div class="chat-input-row">
+                <input type="text" id="chatInput" placeholder="اكتب رسالة لصديقك..." onkeypress="if(event.key==='Enter') sendChat()">
+                <button class="btn-send" onclick="sendChat()">إرسال</button>
+            </div>
         </div>
     </div>
 
@@ -108,6 +192,48 @@
         let myName = 'لاعب 1';
         let opponentName = 'لاعب 2';
         let selectedSquare = null;
+        let lastMoveSquares = [];
+
+        // متغيرات المؤقت
+        let initialTime = 600;
+        let whiteTime = 600;
+        let blackTime = 600;
+        let timerInterval = null;
+        let timeoutWinner = null;
+
+        // محرك الصوت (Web Audio API بدون ملفات خارجية)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            const now = audioCtx.currentTime;
+
+            if (type === 'move') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                osc.start(now); osc.stop(now + 0.08);
+            } else if (type === 'capture') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(60, now + 0.14);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                osc.start(now); osc.stop(now + 0.14);
+            } else if (type === 'check') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(660, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc.start(now); osc.stop(now + 0.25);
+            }
+        }
 
         const pieceSymbols = {
             wP: '♙', wR: '♖', wN: '♘', wB: '♗', wQ: '♕', wK: '♔',
@@ -119,18 +245,15 @@
             if (!nameVal) return alert('من فضلك اكتب اسمك أولاً!');
             myName = nameVal;
             myColor = 'w';
+            initialTime = parseInt(document.getElementById('timeSelect').value);
+            whiteTime = initialTime;
+            blackTime = initialTime;
+
             document.getElementById('roomDisplay').style.display = 'block';
             peer = new Peer();
-            peer.on('open', function(id) {
-                document.getElementById('myRoomId').innerText = id;
-            });
-            peer.on('error', function(err) {
-                alert('حدث خطأ في الاتصال: ' + err.type);
-            });
-            peer.on('connection', function(connection) {
-                conn = connection;
-                setupConnection();
-            });
+            peer.on('open', function(id) { document.getElementById('myRoomId').innerText = id; });
+            peer.on('error', function(err) { alert('حدث خطأ في الاتصال: ' + err.type); });
+            peer.on('connection', function(connection) { conn = connection; setupConnection(); });
         }
 
         function joinGame() {
@@ -140,35 +263,45 @@
             if (!roomId) return alert('من فضلك أدخل كود الغرفة!');
             myName = nameVal;
             myColor = 'b';
+
             peer = new Peer();
-            peer.on('open', function() {
-                conn = peer.connect(roomId);
-                setupConnection();
-            });
-            peer.on('error', function(err) {
-                alert('خطأ في الاتصال بالغرفة: ' + err.type);
-            });
+            peer.on('open', function() { conn = peer.connect(roomId); setupConnection(); });
+            peer.on('error', function(err) { alert('خطأ في الاتصال بالغرفة: ' + err.type); });
         }
 
         function setupConnection() {
             conn.on('open', function() {
-                conn.send({ type: 'info', name: myName });
+                conn.send({ type: 'info', name: myName, time: initialTime });
                 startGameUI();
             });
             conn.on('data', function(data) {
                 if (data.type === 'info') {
                     opponentName = data.name;
-                    updateNamesUI();
+                    if (myColor === 'b' && data.time !== undefined) {
+                        initialTime = data.time;
+                        whiteTime = initialTime;
+                        blackTime = initialTime;
+                        updateTimersUI();
+                    }
+                    updateStatus();
                 } else if (data.type === 'move') {
-                    game.move(data.move);
-                    renderBoard();
+                    const moveObj = game.move(data.move);
+                    if (moveObj) {
+                        lastMoveSquares = [moveObj.from, moveObj.to];
+                        triggerMoveSound(moveObj);
+                        renderBoard();
+                    }
                 } else if (data.type === 'undo') {
                     game.undo();
+                    lastMoveSquares = [];
                     renderBoard();
+                } else if (data.type === 'chat') {
+                    appendChat(opponentName + ': ' + data.text, 'opp');
                 }
             });
             conn.on('close', function() {
                 alert('انقطع الاتصال بالخصم!');
+                clearInterval(timerInterval);
                 location.reload();
             });
         }
@@ -176,15 +309,49 @@
         function startGameUI() {
             document.getElementById('setupBox').style.display = 'none';
             document.getElementById('gameArea').style.display = 'flex';
-            updateNamesUI();
+            updateTimersUI();
             renderBoard();
+            startTimer();
         }
 
-        function updateNamesUI() {
-            const myColorText = myColor === 'w' ? '(أبيض)' : '(أسود)';
-            const oppColorText = myColor === 'w' ? '(أسود)' : '(أبيض)';
-            document.getElementById('myNameDisplay').innerText = myName + ' ' + myColorText;
-            document.getElementById('opponentNameDisplay').innerText = opponentName + ' ' + oppColorText;
+        function startTimer() {
+            if (initialTime === 0) {
+                document.getElementById('myTimer').style.display = 'none';
+                document.getElementById('oppTimer').style.display = 'none';
+                return;
+            }
+            clearInterval(timerInterval);
+            timerInterval = setInterval(function() {
+                if (game.game_over() || timeoutWinner) return;
+                if (game.turn() === 'w') {
+                    whiteTime--;
+                    if (whiteTime <= 0) { whiteTime = 0; timeoutWinner = 'b'; }
+                } else {
+                    blackTime--;
+                    if (blackTime <= 0) { blackTime = 0; timeoutWinner = 'w'; }
+                }
+                updateTimersUI();
+                if (timeoutWinner) updateStatus();
+            }, 1000);
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = sec % 60;
+            return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        function updateTimersUI() {
+            const myT = myColor === 'w' ? whiteTime : blackTime;
+            const oppT = myColor === 'w' ? blackTime : whiteTime;
+            document.getElementById('myTimer').innerText = formatTime(myT);
+            document.getElementById('oppTimer').innerText = formatTime(oppT);
+        }
+
+        function triggerMoveSound(move) {
+            if (game.in_check()) playSound('check');
+            else if (move.captured) playSound('capture');
+            else playSound('move');
         }
 
         function copyRoomId() {
@@ -208,6 +375,7 @@
                     const isLight = (r + c) % 2 === 0;
 
                     sqEl.className = 'square ' + (isLight ? 'light' : 'dark');
+                    if (lastMoveSquares.includes(squareName)) sqEl.classList.add('last-move');
                     if (selectedSquare === squareName) sqEl.classList.add('selected');
                     if (possibleMoves.includes(squareName)) sqEl.classList.add('possible-move');
 
@@ -224,11 +392,13 @@
         }
 
         function onSquareClick(square) {
-            if (game.turn() !== myColor || game.game_over()) return;
+            if (game.turn() !== myColor || game.game_over() || timeoutWinner) return;
             if (selectedSquare) {
                 const move = game.move({ from: selectedSquare, to: square, promotion: 'q' });
                 if (move) {
                     selectedSquare = null;
+                    lastMoveSquares = [move.from, move.to];
+                    triggerMoveSound(move);
                     renderBoard();
                     if (conn && conn.open) conn.send({ type: 'move', move: move });
                     return;
@@ -240,22 +410,58 @@
         }
 
         function requestUndo() {
-            if (game.history().length === 0) return;
+            if (game.history().length === 0 || timeoutWinner) return;
             game.undo();
             selectedSquare = null;
+            lastMoveSquares = [];
             renderBoard();
             if (conn && conn.open) conn.send({ type: 'undo' });
         }
 
+        function sendChat() {
+            const input = document.getElementById('chatInput');
+            const text = input.value.trim();
+            if (!text) return;
+            appendChat('أنت: ' + text, 'me');
+            if (conn && conn.open) conn.send({ type: 'chat', text: text });
+            input.value = '';
+        }
+
+        function appendChat(msg, cls) {
+            const box = document.getElementById('chatMessages');
+            const div = document.createElement('div');
+            div.className = 'chat-msg ' + cls;
+            div.innerText = msg;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
         function updateStatus() {
+            const myColorText = myColor === 'w' ? '(أبيض)' : '(أسود)';
+            const oppColorText = myColor === 'w' ? '(أسود)' : '(أبيض)';
+            document.getElementById('myNameDisplay').innerText = myName + ' ' + myColorText;
+            document.getElementById('opponentNameDisplay').innerText = opponentName + ' ' + oppColorText;
+
+            const isMyTurn = game.turn() === myColor;
+            document.getElementById('myCard').classList.toggle('active-turn', isMyTurn && !game.game_over() && !timeoutWinner);
+            document.getElementById('oppCard').classList.toggle('active-turn', !isMyTurn && !game.game_over() && !timeoutWinner);
+
             const statusEl = document.getElementById('statusText');
-            const turnName = game.turn() === myColor ? 'دورك (' + myName + ')' : 'دور الخصم (' + opponentName + ')';
-            let status = turnName;
-            if (game.in_checkmate()) status = 'انتهت اللعبة! كش ملك - الفائز: ' + (game.turn() === myColor ? opponentName : myName);
-            else if (game.in_draw()) status = 'انتهت اللعبة بالتعادل!';
-            else if (game.in_check()) status += ' - كش ملك! ⚠️';
+            let status = isMyTurn ? 'دورك (' + myName + ')' : 'دور الخصم (' + opponentName + ')';
+
+            if (timeoutWinner) {
+                const winnerName = timeoutWinner === myColor ? myName : opponentName;
+                status = 'انتهى الوقت! الفائز: ' + winnerName;
+            } else if (game.in_checkmate()) {
+                status = 'كش ملك! الفائز: ' + (isMyTurn ? opponentName : myName);
+            } else if (game.in_draw()) {
+                status = 'انتهت اللعبة بالتعادل!';
+            } else if (game.in_check()) {
+                status += ' - كش ملك! ⚠️';
+            }
+
             statusEl.innerText = status;
-            document.getElementById('undoBtn').disabled = game.history().length === 0;
+            document.getElementById('undoBtn').disabled = game.history().length === 0 || !!timeoutWinner;
         }
     </script>
 </body>
