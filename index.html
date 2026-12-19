@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>شطرنج أونلاين - المتكاملة</title>
+    <link rel="icon" href="data:,">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <script src="peerjs.min.js"></script>
     <style>
@@ -60,8 +61,11 @@
             margin: 5px 0; font-size: 15px; color: #fab387;
             text-align: center; width: 100%; font-weight: bold;
         }
+        .conn-badge {
+            font-size: 12px; padding: 3px 8px; border-radius: 4px;
+            background: #181825; color: #a6e3a1; margin-bottom: 5px;
+        }
 
-        /* إصلاح أبعاد الرقعة لتكون مربعة تماماً بدون قص */
         .board-wrapper {
             width: 100%;
             max-width: 420px;
@@ -76,7 +80,7 @@
             grid-template-rows: repeat(8, 12.5%);
             width: 100%;
             aspect-ratio: 1 / 1;
-            direction: ltr; /* مهم جداً لترتيب الأعمدة a-h بدقة */
+            direction: ltr;
             user-select: none;
         }
         .square {
@@ -103,7 +107,6 @@
             margin: 8px 0; display: flex; gap: 10px; justify-content: center; width: 100%;
         }
 
-        /* صندوق الدردشة */
         .chat-box {
             width: 100%; background: #2a2a3c; border-radius: 8px;
             padding: 10px; margin-top: 8px; display: flex; flex-direction: column;
@@ -151,7 +154,7 @@
     </div>
 
     <div class="game-area" id="gameArea">
-        <!-- بطاقة الخصم -->
+        <div class="conn-badge" id="connBadge">🟢 متصل بالخصم</div>
         <div class="player-card" id="oppCard">
             <span id="opponentNameDisplay">الخصم: ...</span>
             <span class="timer" id="oppTimer">10:00</span>
@@ -159,12 +162,10 @@
 
         <div class="status-bar" id="statusText">دور الأبيض</div>
 
-        <!-- الرقعة المربعة -->
         <div class="board-wrapper">
             <div class="board" id="board"></div>
         </div>
 
-        <!-- بطاقة اللاعب -->
         <div class="player-card" id="myCard">
             <span id="myNameDisplay">أنت: ...</span>
             <span class="timer" id="myTimer">10:00</span>
@@ -174,7 +175,6 @@
             <button class="btn-undo" id="undoBtn" onclick="requestUndo()">↩️ ترجيع حركة</button>
         </div>
 
-        <!-- صندوق الدردشة -->
         <div class="chat-box">
             <div class="chat-messages" id="chatMessages"></div>
             <div class="chat-input-row">
@@ -193,46 +193,51 @@
         let opponentName = 'لاعب 2';
         let selectedSquare = null;
         let lastMoveSquares = [];
+        let pingInterval = null;
 
-        // متغيرات المؤقت
         let initialTime = 600;
         let whiteTime = 600;
         let blackTime = 600;
         let timerInterval = null;
         let timeoutWinner = null;
 
-        // محرك الصوت (Web Audio API بدون ملفات خارجية)
+        // سيرفرات STUN/TURN لتجاوز حجب الاتصال المباشر بين الشبكات المختلفة
+        const peerConfig = {
+            config: {
+                iceServers: [
+                    { urls: 'stun:stun.l.google.com:19302' },
+                    { urls: 'stun:stun1.l.google.com:19302' },
+                    { urls: 'stun:stun2.l.google.com:19302' },
+                    { urls: 'stun:global.stun.twilio.com:3478' }
+                ]
+            }
+        };
+
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         function playSound(type) {
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            const now = audioCtx.currentTime;
-
-            if (type === 'move') {
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(320, now);
-                osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
-                gain.gain.setValueAtTime(0.25, now);
-                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
-                osc.start(now); osc.stop(now + 0.08);
-            } else if (type === 'capture') {
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(180, now);
-                osc.frequency.exponentialRampToValueAtTime(60, now + 0.14);
-                gain.gain.setValueAtTime(0.4, now);
-                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
-                osc.start(now); osc.stop(now + 0.14);
-            } else if (type === 'check') {
-                osc.type = 'square';
-                osc.frequency.setValueAtTime(520, now);
-                osc.frequency.setValueAtTime(660, now + 0.1);
-                gain.gain.setValueAtTime(0.2, now);
-                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-                osc.start(now); osc.stop(now + 0.25);
-            }
+            try {
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain); gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+                if (type === 'move') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+                    gain.gain.setValueAtTime(0.25, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now); osc.stop(now + 0.08);
+                } else if (type === 'capture') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(180, now);
+                    osc.frequency.exponentialRampToValueAtTime(60, now + 0.14);
+                    gain.gain.setValueAtTime(0.4, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                    osc.start(now); osc.stop(now + 0.14);
+                } else if (type === 'check') {
+                    osc.type = 'square'; osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(660, now + 0.1);
+                    gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                    osc.start(now); osc.stop(now + 0.25);
+                }
+            } catch (e) {}
         }
 
         const pieceSymbols = {
@@ -250,7 +255,7 @@
             blackTime = initialTime;
 
             document.getElementById('roomDisplay').style.display = 'block';
-            peer = new Peer();
+            peer = new Peer(peerConfig);
             peer.on('open', function(id) { document.getElementById('myRoomId').innerText = id; });
             peer.on('error', function(err) { alert('حدث خطأ في الاتصال: ' + err.type); });
             peer.on('connection', function(connection) { conn = connection; setupConnection(); });
@@ -264,17 +269,39 @@
             myName = nameVal;
             myColor = 'b';
 
-            peer = new Peer();
-            peer.on('open', function() { conn = peer.connect(roomId); setupConnection(); });
+            peer = new Peer(peerConfig);
+            peer.on('open', function() {
+                conn = peer.connect(roomId, { reliable: true });
+                setupConnection();
+            });
             peer.on('error', function(err) { alert('خطأ في الاتصال بالغرفة: ' + err.type); });
         }
 
         function setupConnection() {
             conn.on('open', function() {
+                document.getElementById('connBadge').innerText = '🟢 متصل بالخصم';
+                document.getElementById('connBadge').style.color = '#a6e3a1';
                 conn.send({ type: 'info', name: myName, time: initialTime });
                 startGameUI();
+
+                // نبضة مستمرة كل 3 ثوانٍ لمنع انقطاع الاتصال في الشبكات المقيدة
+                clearInterval(pingInterval);
+                pingInterval = setInterval(function() {
+                    if (conn && conn.open) {
+                        conn.send({ type: 'ping', fen: game.fen() });
+                    }
+                }, 3000);
             });
+
             conn.on('data', function(data) {
+                if (data.type === 'ping') {
+                    // مزامنة تلقائية إذا ضاعت نقلة بسبب ضعف الشبكة
+                    if (data.fen && game.fen() !== data.fen && game.history().length === 0) {
+                        game.load(data.fen);
+                        renderBoard();
+                    }
+                    return;
+                }
                 if (data.type === 'info') {
                     opponentName = data.name;
                     if (myColor === 'b' && data.time !== undefined) {
@@ -285,12 +312,14 @@
                     }
                     updateStatus();
                 } else if (data.type === 'move') {
-                    const moveObj = game.move(data.move);
-                    if (moveObj) {
-                        lastMoveSquares = [moveObj.from, moveObj.to];
-                        triggerMoveSound(moveObj);
-                        renderBoard();
+                    // استخدام من/إلى لضمان تنفيذ الحركة بدقة ومزامنة FEN
+                    const moveObj = game.move({ from: data.from, to: data.to, promotion: 'q' });
+                    if (!moveObj && data.fen) {
+                        game.load(data.fen);
                     }
+                    lastMoveSquares = [data.from, data.to];
+                    triggerMoveSound(moveObj || { captured: false });
+                    renderBoard();
                 } else if (data.type === 'undo') {
                     game.undo();
                     lastMoveSquares = [];
@@ -299,10 +328,12 @@
                     appendChat(opponentName + ': ' + data.text, 'opp');
                 }
             });
+
             conn.on('close', function() {
-                alert('انقطع الاتصال بالخصم!');
+                document.getElementById('connBadge').innerText = '🔴 انقطع الاتصال بالخصم';
+                document.getElementById('connBadge').style.color = '#f38ba8';
+                clearInterval(pingInterval);
                 clearInterval(timerInterval);
-                location.reload();
             });
         }
 
@@ -350,7 +381,7 @@
 
         function triggerMoveSound(move) {
             if (game.in_check()) playSound('check');
-            else if (move.captured) playSound('capture');
+            else if (move && move.captured) playSound('capture');
             else playSound('move');
         }
 
@@ -392,7 +423,9 @@
         }
 
         function onSquareClick(square) {
+            // في الشطرنج، تلعب نقلة واحدة ثم ينتظر النظام نقلة الخصم
             if (game.turn() !== myColor || game.game_over() || timeoutWinner) return;
+
             if (selectedSquare) {
                 const move = game.move({ from: selectedSquare, to: square, promotion: 'q' });
                 if (move) {
@@ -400,7 +433,16 @@
                     lastMoveSquares = [move.from, move.to];
                     triggerMoveSound(move);
                     renderBoard();
-                    if (conn && conn.open) conn.send({ type: 'move', move: move });
+                    if (conn && conn.open) {
+                        conn.send({
+                            type: 'move',
+                            from: move.from,
+                            to: move.to,
+                            fen: game.fen()
+                        });
+                    } else {
+                        alert('تنبيه: الاتصال بالخصم غير نشط حالياً!');
+                    }
                     return;
                 }
             }
@@ -447,7 +489,7 @@
             document.getElementById('oppCard').classList.toggle('active-turn', !isMyTurn && !game.game_over() && !timeoutWinner);
 
             const statusEl = document.getElementById('statusText');
-            let status = isMyTurn ? 'دورك (' + myName + ')' : 'دور الخصم (' + opponentName + ')';
+            let status = isMyTurn ? 'دورك (' + myName + ')' : 'في انتظار نقلة الخصم (' + opponentName + ')...';
 
             if (timeoutWinner) {
                 const winnerName = timeoutWinner === myColor ? myName : opponentName;
