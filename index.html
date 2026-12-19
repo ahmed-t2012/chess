@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>شطرنج أونلاين</title>
-    <!-- استدعاء المكتبات المرفوعة محلياً على GitHub -->
-    <script src="chess.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <script src="peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; font-family: Tahoma, Arial, sans-serif; }
@@ -100,6 +99,7 @@
             <button class="btn-undo" id="undoBtn" onclick="requestUndo()">↩️ ترجيع حركة</button>
         </div>
     </div>
+
     <script>
         const game = new Chess();
         let peer = null;
