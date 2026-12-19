@@ -89,18 +89,38 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            font-size: clamp(24px, 6.5vw, 38px);
+            font-size: clamp(26px, 7vw, 42px);
             cursor: pointer;
             position: relative;
             line-height: 1;
         }
-        .light { background-color: #eeeed2; color: #000; }
-        .dark { background-color: #769656; color: #000; }
+        .light { background-color: #eeeed2; }
+        .dark { background-color: #769656; }
         .selected { background-color: #f6f669 !important; }
-        .last-move { background-color: rgba(246, 246, 105, 0.5) !important; }
+        .last-move { background-color: rgba(246, 246, 105, 0.55) !important; }
         .possible-move::after {
             content: ''; width: 28%; height: 28%;
             background: rgba(0, 0, 0, 0.25); border-radius: 50%; position: absolute;
+        }
+
+        /* تمييز بصري واضح جداً للقطع البيضاء والسوداء */
+        .piece-white {
+            color: #ffffff;
+            text-shadow:
+                -1.5px -1.5px 0 #111,
+                 1.5px -1.5px 0 #111,
+                -1.5px  1.5px 0 #111,
+                 1.5px  1.5px 0 #111,
+                 0px    3px   4px rgba(0,0,0,0.45);
+        }
+        .piece-black {
+            color: #181825;
+            text-shadow:
+                -1px -1px 0 #f8f8f2,
+                 1px -1px 0 #f8f8f2,
+                -1px  1px 0 #f8f8f2,
+                 1px  1px 0 #f8f8f2,
+                 0px  3px 4px rgba(0,0,0,0.45);
         }
 
         .controls {
@@ -201,7 +221,6 @@
         let timerInterval = null;
         let timeoutWinner = null;
 
-        // سيرفرات STUN/TURN لتجاوز حجب الاتصال المباشر بين الشبكات المختلفة
         const peerConfig = {
             config: {
                 iceServers: [
@@ -240,9 +259,10 @@
             } catch (e) {}
         }
 
+        // استخدام الرموز المصمتة للطرفين مع تلوينها بوضوح عبر CSS
         const pieceSymbols = {
-            wP: '♙', wR: '♖', wN: '♘', wB: '♗', wQ: '♕', wK: '♔',
-            bP: '♟', bR: '♜', bN: '♞', bB: '♝', bQ: '♛', bK: '♚'
+            wP: '♟︎', wR: '♜', wN: '♞', wB: '♝', wQ: '♛', wK: '♚',
+            bP: '♟︎', bR: '♜', bN: '♞', bB: '♝', bQ: '♛', bK: '♚'
         };
 
         function createGame() {
@@ -250,7 +270,7 @@
             if (!nameVal) return alert('من فضلك اكتب اسمك أولاً!');
             myName = nameVal;
             myColor = 'w';
-            initialTime = parseInt(document.getElementById('timeSelect').value);
+            initialTime = parseInt(document.getElementById('timeSelect').value, 10);
             whiteTime = initialTime;
             blackTime = initialTime;
 
@@ -268,6 +288,9 @@
             if (!roomId) return alert('من فضلك أدخل كود الغرفة!');
             myName = nameVal;
             myColor = 'b';
+            initialTime = parseInt(document.getElementById('timeSelect').value, 10);
+            whiteTime = initialTime;
+            blackTime = initialTime;
 
             peer = new Peer(peerConfig);
             peer.on('open', function() {
@@ -281,10 +304,13 @@
             conn.on('open', function() {
                 document.getElementById('connBadge').innerText = '🟢 متصل بالخصم';
                 document.getElementById('connBadge').style.color = '#a6e3a1';
-                conn.send({ type: 'info', name: myName, time: initialTime });
+                conn.send({
+                    type: 'info',
+                    name: myName,
+                    time: myColor === 'w' ? initialTime : null
+                });
                 startGameUI();
 
-                // نبضة مستمرة كل 3 ثوانٍ لمنع انقطاع الاتصال في الشبكات المقيدة
                 clearInterval(pingInterval);
                 pingInterval = setInterval(function() {
                     if (conn && conn.open) {
@@ -295,7 +321,6 @@
 
             conn.on('data', function(data) {
                 if (data.type === 'ping') {
-                    // مزامنة تلقائية إذا ضاعت نقلة بسبب ضعف الشبكة
                     if (data.fen && game.fen() !== data.fen && game.history().length === 0) {
                         game.load(data.fen);
                         renderBoard();
@@ -304,15 +329,15 @@
                 }
                 if (data.type === 'info') {
                     opponentName = data.name;
-                    if (myColor === 'b' && data.time !== undefined) {
-                        initialTime = data.time;
+                    if (myColor === 'b' && data.time !== null && data.time !== undefined) {
+                        initialTime = parseInt(data.time, 10);
                         whiteTime = initialTime;
                         blackTime = initialTime;
-                        updateTimersUI();
+                        timeoutWinner = null;
+                        startTimer();
                     }
                     updateStatus();
                 } else if (data.type === 'move') {
-                    // استخدام من/إلى لضمان تنفيذ الحركة بدقة ومزامنة FEN
                     const moveObj = game.move({ from: data.from, to: data.to, promotion: 'q' });
                     if (!moveObj && data.fen) {
                         game.load(data.fen);
@@ -340,20 +365,25 @@
         function startGameUI() {
             document.getElementById('setupBox').style.display = 'none';
             document.getElementById('gameArea').style.display = 'flex';
-            updateTimersUI();
             renderBoard();
             startTimer();
         }
 
         function startTimer() {
-            if (initialTime === 0) {
+            clearInterval(timerInterval);
+            if (!initialTime || initialTime <= 0) {
+                timeoutWinner = null;
                 document.getElementById('myTimer').style.display = 'none';
                 document.getElementById('oppTimer').style.display = 'none';
+                updateStatus();
                 return;
             }
-            clearInterval(timerInterval);
+            document.getElementById('myTimer').style.display = 'inline-block';
+            document.getElementById('oppTimer').style.display = 'inline-block';
+            updateTimersUI();
+
             timerInterval = setInterval(function() {
-                if (game.game_over() || timeoutWinner) return;
+                if (initialTime <= 0 || game.game_over() || timeoutWinner) return;
                 if (game.turn() === 'w') {
                     whiteTime--;
                     if (whiteTime <= 0) { whiteTime = 0; timeoutWinner = 'b'; }
@@ -367,8 +397,9 @@
         }
 
         function formatTime(sec) {
-            const m = Math.floor(sec / 60);
-            const s = sec % 60;
+            const safeSec = Math.max(0, sec);
+            const m = Math.floor(safeSec / 60);
+            const s = safeSec % 60;
             return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
         }
 
@@ -412,7 +443,10 @@
 
                     const piece = boardState[r][c];
                     if (piece) {
-                        sqEl.innerText = pieceSymbols[piece.color + piece.type.toUpperCase()];
+                        const span = document.createElement('span');
+                        span.className = piece.color === 'w' ? 'piece-white' : 'piece-black';
+                        span.innerText = pieceSymbols[piece.color + piece.type.toUpperCase()];
+                        sqEl.appendChild(span);
                     }
 
                     sqEl.onclick = function() { onSquareClick(squareName); };
@@ -423,7 +457,6 @@
         }
 
         function onSquareClick(square) {
-            // في الشطرنج، تلعب نقلة واحدة ثم ينتظر النظام نقلة الخصم
             if (game.turn() !== myColor || game.game_over() || timeoutWinner) return;
 
             if (selectedSquare) {
@@ -440,8 +473,6 @@
                             to: move.to,
                             fen: game.fen()
                         });
-                    } else {
-                        alert('تنبيه: الاتصال بالخصم غير نشط حالياً!');
                     }
                     return;
                 }
@@ -479,8 +510,8 @@
         }
 
         function updateStatus() {
-            const myColorText = myColor === 'w' ? '(أبيض)' : '(أسود)';
-            const oppColorText = myColor === 'w' ? '(أسود)' : '(أبيض)';
+            const myColorText = myColor === 'w' ? '(أبيض ⚪)' : '(أسود ⚫)';
+            const oppColorText = myColor === 'w' ? '(أسود ⚫)' : '(أبيض ⚪)';
             document.getElementById('myNameDisplay').innerText = myName + ' ' + myColorText;
             document.getElementById('opponentNameDisplay').innerText = opponentName + ' ' + oppColorText;
 
@@ -491,7 +522,7 @@
             const statusEl = document.getElementById('statusText');
             let status = isMyTurn ? 'دورك (' + myName + ')' : 'في انتظار نقلة الخصم (' + opponentName + ')...';
 
-            if (timeoutWinner) {
+            if (timeoutWinner && initialTime > 0) {
                 const winnerName = timeoutWinner === myColor ? myName : opponentName;
                 status = 'انتهى الوقت! الفائز: ' + winnerName;
             } else if (game.in_checkmate()) {
@@ -503,7 +534,7 @@
             }
 
             statusEl.innerText = status;
-            document.getElementById('undoBtn').disabled = game.history().length === 0 || !!timeoutWinner;
+            document.getElementById('undoBtn').disabled = game.history().length === 0 || !!(timeoutWinner && initialTime > 0);
         }
     </script>
 </body>
